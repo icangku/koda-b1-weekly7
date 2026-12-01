@@ -134,6 +134,11 @@ namespace Ewallet.Console.Migrations
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<DateTime?>("PaidAtUtc")
                         .HasColumnType("datetime2");
 
@@ -163,7 +168,9 @@ namespace Ewallet.Console.Migrations
                     b.HasIndex("TransactionId")
                         .IsUnique();
 
-                    b.HasIndex("WalletId");
+                    b.HasIndex("WalletId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.ToTable("TopUpRequests", t =>
                         {
@@ -194,6 +201,11 @@ namespace Ewallet.Console.Migrations
                     b.Property<string>("Description")
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<long>("ReceiverWalletId")
                         .HasColumnType("bigint");
@@ -228,6 +240,10 @@ namespace Ewallet.Console.Migrations
 
                     b.HasIndex("SenderWalletId", "CreatedAtUtc")
                         .IsDescending(false, true);
+
+                    b.HasIndex("SenderWalletId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.ToTable("Transactions", t =>
                         {

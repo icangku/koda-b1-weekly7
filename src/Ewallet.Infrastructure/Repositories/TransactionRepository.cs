@@ -58,4 +58,9 @@ public class TransactionRepository(AppDbContext db) : ITransactionRepository
         t.CompletedAtUtc))
       .ToPagedAsync(q.Page, q.PageSize, ct);
   }
+
+  public Task<Transaction?> GetByIdempotencyKeyAsync(long senderWalletId, string idempotencyKey, CancellationToken ct = default)
+    => db.Transactions.AsNoTracking()
+        .Include(t => t.ReceiverWallet)
+        .FirstOrDefaultAsync(t => t.SenderWalletId == senderWalletId && t.IdempotencyKey == idempotencyKey, ct);
 }

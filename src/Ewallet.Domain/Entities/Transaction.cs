@@ -12,6 +12,7 @@ public class Transaction
     public string? Description { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
+    public string? IdempotencyKey { get; set; }
 
     public Wallet? SenderWallet {get; set;}
     public Wallet ReceiverWallet {get; set;} = null!;

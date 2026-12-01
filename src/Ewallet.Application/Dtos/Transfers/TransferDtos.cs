@@ -8,9 +8,8 @@ public record TransferRequest(
     [Required] string ReceiverWalletNumber,
     decimal Amount,
     [StringLength(255)] string? Description,
-    /// <summary>Optional base64 RowVersion of the sender wallet as last read by the client
-    /// (from GET /api/wallets/{id}). If the wallet changed since then the transfer returns 409.</summary>
-    string? SenderRowVersion);
+    string? SenderRowVersion,
+    string? IdempotencyKey = null);
 
 public record TransferResponse(
     long TransactionId,

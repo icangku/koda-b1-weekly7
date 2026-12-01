@@ -3,6 +3,7 @@ using Ewallet.Application.Exceptions;
 using Ewallet.Application.Interfaces;
 using Ewallet.Application.Utils;
 using Ewallet.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace Ewallet.Application.Services;
 
@@ -22,10 +23,11 @@ public class TopUpService(
     IWalletMutationRepository mutations,
     IAuditLogService audit,
     IUnitOfWork uow,
-    ICurrentUser currentUser) : ITopUpService
+    ICurrentUser currentUser,
+    ILogger<TopUpService> logger) : ITopUpService
 {
     public static readonly TimeSpan PaymentWindow = TimeSpan.FromHours(24);
-
+    private readonly ILogger<TopUpService> _logger = logger;
     public async Task<TopUpResponse> RequestAsync(CreateTopUpRequest request, CancellationToken ct = default)
     {
         WalletGuard.EnsureValidAmount(request.Amount);
@@ -62,6 +64,19 @@ public class TopUpService(
             ExpiresAtUtc = now.Add(PaymentWindow),
         };
 
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
+
+        if (idempotencyKey is not null)
+        {
+					var existingTopUp = await topUps.GetByIdempotencyKeyAsync(wallet.Id, idempotencyKey, ct);
+					if (existingTopUp is not null)
+					{
+						_logger.LogInformation("Duplicate topup request untuk IdempotencyKey {IdempotencyKey}", idempotencyKey);
+						return Map(existingTopUp, existingTopUp.Transaction, existingTopUp.Wallet, existingTopUp.PaymentMethod.Code);
+					}
+        }
+
+        _logger.LogInformation("Memulai Top Up dengan Wallet {Wallet} melalui {PaymentMethod} sebesar {Amount} Ref: {Reference}", topUp.WalletId, topUp.PaymentMethod, topUp.Amount, topUp.ProviderReference);
         await using var dbTx = await uow.BeginTransactionAsync(ct);
         transactions.Add(trx);
         topUps.Add(topUp);
@@ -71,6 +86,7 @@ public class TopUpService(
             wallet.UserId, trx.Id, $"Top up {trx.ReferenceNo} sebesar {CurrencyFormatter.Rupiah(trx.Amount)} via {method.Code} menunggu pembayaran."));
         await uow.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
+        _logger.LogInformation("Proses Top Up Ref: {Reference} menunggu konfirmasi", topUp.ProviderReference);
 
         return Map(topUp, trx, wallet, method.Code);
     }
@@ -134,6 +150,7 @@ public class TopUpService(
 
         await uow.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
+        _logger.LogInformation("Top up {referenceNo} sebesar {Amount} berhasil dibayar.", trx.ReferenceNo, CurrencyFormatter.Rupiah(trx.Amount));
 
         return Map(topUp, trx, wallet, topUp.PaymentMethod.Code);
     }

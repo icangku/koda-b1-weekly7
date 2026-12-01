@@ -23,4 +23,11 @@ public class TopUpRequestRepository(AppDbContext db) : ITopUpRequestRepository
       .Include(r => r.Wallet)
       .Include(r => r.PaymentMethod)
       .FirstOrDefaultAsync(r => r.Id == id, ct);
+  
+  public Task<TopUpRequest?> GetByIdempotencyKeyAsync(long walletId, string idempotencyKey, CancellationToken ct = default)
+    => db.TopUpRequests.AsNoTracking()
+        .Include(t => t.Transaction)
+        .Include(t => t.Wallet)
+        .Include(t => t.PaymentMethod)
+        .FirstOrDefaultAsync(t => t.WalletId == walletId && t.IdempotencyKey == idempotencyKey, ct);
 }

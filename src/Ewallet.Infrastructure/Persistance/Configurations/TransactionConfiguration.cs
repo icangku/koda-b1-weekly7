@@ -20,10 +20,13 @@ public class TransactionConfiguration : IEntityTypeConfiguration<Transaction>
 
     b.Property(t => t.ReferenceNo).IsRequired().HasMaxLength(50);
     b.Property(t => t.Description).HasMaxLength(255);
+    b.Property(t => t.IdempotencyKey).HasMaxLength(100).IsUnicode(false);
+
 
     b.HasIndex(t => t.ReferenceNo).IsUnique();
     b.HasIndex(t => new { t.SenderWalletId, t.CreatedAtUtc}).IsDescending(false, true);
     b.HasIndex(t => new { t.ReceiverWalletId, t.CreatedAtUtc}).IsDescending(false, true);
+    b.HasIndex(t => new { t.SenderWalletId, t.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
 
     b.HasOne(t => t.SenderWallet)
       .WithMany(w => w.SentTransactions)

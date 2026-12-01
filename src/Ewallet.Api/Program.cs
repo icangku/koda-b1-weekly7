@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Ewallet.Api.Exceptions;
+using Ewallet.Api.Middlewares;
 using Ewallet.Api.Security;
 using Ewallet.Api.Services;
 using Ewallet.Application.Interfaces;
@@ -12,6 +13,7 @@ using Ewallet.Infrastructure.Persistance;
 using Ewallet.Utils;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
@@ -36,6 +38,7 @@ builder.Services.AddScoped<IPaymentMethodService, PaymentMethodService>();
 builder.Services.AddScoped<ITopUpService, TopUpService>();
 builder.Services.AddScoped<ITransferService, TransferService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -115,7 +118,8 @@ if (app.Environment.IsDevelopment())
 {
 	await DbSeeder.SeedAsync(app.Services);
 }
-
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<RequestTimingMiddleware>();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
@@ -124,6 +128,22 @@ app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseCors("Frontend");
 app.UseRateLimiter();
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+	Predicate = _ => false
+}).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+	Predicate = check => check.Tags.Contains("ready")
+}).AllowAnonymous();
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>("database")
+    .AddRedis(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379", name: "redis");
+
+builder.Services.AddHttpClient("PaymentProvider")
+    .AddStandardResilienceHandler();
+    
 app.UseAuthentication();
 app.UseAuthorization();
 

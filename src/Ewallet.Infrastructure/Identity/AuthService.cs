@@ -5,6 +5,7 @@ using Ewallet.Application.Services;
 using Ewallet.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Ewallet.Infrastructure.Identity;
 
@@ -18,8 +19,10 @@ internal sealed class AuthService(
     IRefreshTokenService refreshTokens,
     RoleManager<IdentityRole<long>> roleManager,
     IUserRepository users,
-    IHostEnvironment env) : IAuthService
+    IHostEnvironment env,
+    ILogger<AuthService> logger) : IAuthService
 {
+    private readonly ILogger<AuthService> _logger = logger;
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
@@ -69,6 +72,7 @@ internal sealed class AuthService(
             ActorUserId: user.Id,
             TransactionId: null,
             Description: $"Akun {user.UserName} terdaftar dengan wallet {wallet.WalletNumber}."));
+        _logger.LogInformation("Akun {username} terdaftar dengan wallet {walletNumber}.", user.UserName, wallet.WalletNumber);
 
         await uow.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
@@ -107,6 +111,7 @@ internal sealed class AuthService(
         var (accessToken, accessExpiresAtUtc) = await jwtGenerator.GenerateAsync(user);
         var (refreshToken, refreshExpiresAtUtc) = await refreshTokens.IssueAsync(user.Id, ct);
         var profile = await MapProfileAsync(user);
+        _logger.LogInformation("Akun {username} berhasil login.", user.UserName);
 
         return new AuthResponse(accessToken, accessExpiresAtUtc, refreshToken, refreshExpiresAtUtc, profile);
     }

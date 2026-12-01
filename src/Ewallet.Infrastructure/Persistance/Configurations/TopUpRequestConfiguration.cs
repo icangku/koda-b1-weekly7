@@ -15,6 +15,9 @@ public class TopUpRequestConfiguration : IEntityTypeConfiguration<TopUpRequest>
     });
 
     b.Property(r => r.ProviderReference).HasMaxLength(100);
+    b.Property(t => t.IdempotencyKey).HasMaxLength(100).IsUnicode(false);
+
+    b.HasIndex(t => new { t.WalletId, t.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
 
     b.HasOne(r => r.Transaction).WithOne(t => t.TopUpRequest)
       .HasForeignKey<TopUpRequest>(r => r.TransactionId).OnDelete(DeleteBehavior.Restrict);

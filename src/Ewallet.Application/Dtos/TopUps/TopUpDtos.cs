@@ -6,7 +6,8 @@ namespace Ewallet.Application.Dtos.TopUps;
 public record CreateTopUpRequest(
     [Range(1, long.MaxValue)] long WalletId,
     [Range(1, int.MaxValue)] int PaymentMethodId,
-    decimal Amount);
+    decimal Amount,
+    string? IdempotencyKey = null);
 
 public record TopUpResponse(
     long Id,

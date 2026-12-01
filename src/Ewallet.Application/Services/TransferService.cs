@@ -1,15 +1,17 @@
+using Ewallet.Application.Common;
 using Ewallet.Application.Dtos.Transfers;
 using Ewallet.Application.Exceptions;
 using Ewallet.Application.Interfaces;
 using Ewallet.Application.Services;
 using Ewallet.Application.Utils;
 using Ewallet.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace Ewallet.Application.Services;
 
 public interface ITransferService
 {
-  Task<TransferResponse> TransferAsync(TransferRequest request, bool simulateFailure = false, CancellationToken ct = default);
+  Task<Result<TransferResponse>> TransferAsync(TransferRequest request, bool simulateFailure = false, CancellationToken ct = default);
 }
 
 public class TransferService(
@@ -17,9 +19,12 @@ public class TransferService(
     IUserRepository users,
     ITransactionRepository transactions,
     IAuditLogService audit,
-    IUnitOfWork uow) : ITransferService
+    IUnitOfWork uow,
+    ILogger<TransferService> logger) : ITransferService
 {
-  public async Task<TransferResponse> TransferAsync(TransferRequest request, bool simulateFailure = false, CancellationToken ct = default)
+
+  private readonly ILogger<TransferService> _logger = logger;
+  public async Task<Result<TransferResponse>> TransferAsync(TransferRequest request, bool simulateFailure = false, CancellationToken ct = default)
   {
     Wallet? sender = null;
     try
@@ -33,14 +38,19 @@ public class TransferService(
       {
         var expected = new byte[8];
         if (!Convert.TryFromBase64String(request.SenderRowVersion, expected, out var written) || written != 8)
-          throw new WalletException("SenderRowVersion tidak valid.");
+        {
+          _logger.LogWarning("Concurrency conflict saat transfer dari WalletId {SenderWalletId} ke WalletId {ReceiverWalletNumber}", request.SenderWalletId, request.ReceiverWalletNumber);
+          return Result<TransferResponse>.Fail("ROWVERSION_INVALID", "Row Version Duplikat.");
+        }
         wallets.SetExpectedRowVersion(sender, expected);
       }
 
       var receiverNumber = request.ReceiverWalletNumber?.Trim();
-      if (string.IsNullOrEmpty(receiverNumber)) throw new WalletNotFoundException("Wallet penerima tidak ditemukan.");
-      var receiver = await wallets.GetByWalletNumberAsync(receiverNumber, ct)
-        ?? throw new WalletNotFoundException("Wallet penerima tidak ditemukan.");
+      if (string.IsNullOrEmpty(receiverNumber)) {
+        _logger.LogWarning("Wallet penerima tidak ditemukan");
+        throw new WalletNotFoundException("Wallet penerima tidak ditemukan.");
+      }
+      var receiver = await wallets.GetByWalletNumberAsync(receiverNumber, ct) ?? throw new WalletNotFoundException("Wallet penerima tidak ditemukan.");
 
       if (sender.Id == receiver.Id) throw new SelfTransferException();
       var ownerStatusReceiver = await users.GetStatusByIdAsync(receiver.UserId, ct) ?? throw new UserNotFoundException();
@@ -48,7 +58,12 @@ public class TransferService(
       WalletGuard.EnsureValidAmount(request.Amount);
       WalletGuard.EnsureActive(sender, ownerStatusSender, "pengirim");
       WalletGuard.EnsureActive(receiver, ownerStatusReceiver, "penerima");
-      if (sender.Balance < request.Amount) throw new InsufficientBalanceException();
+
+      if (sender.Balance < request.Amount)
+      {
+        _logger.LogInformation("Memulai transfer {UserId} ke Wallet {ReceiverWalletNumber} sebesar {Amount}", sender.Id, request.ReceiverWalletNumber, request.Amount);
+        return Result<TransferResponse>.Fail("INSUFFICIENT_BALANCE", "Saldo tidak mencukupi.");
+      }
 
       var now = DateTime.UtcNow;
       var senderBefore = sender.Balance;
@@ -56,6 +71,28 @@ public class TransferService(
       sender.Balance -= request.Amount;
       receiver.Balance += request.Amount;
       sender.UpdatedAtUtc = receiver.UpdatedAtUtc = now;
+
+
+      var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
+
+      if (idempotencyKey is not null)
+      {
+        var existingTrx = await transactions.GetByIdempotencyKeyAsync(sender.Id, idempotencyKey, ct);
+        if (existingTrx is not null)
+        {
+          _logger.LogInformation("Duplicate transfer request untuk IdempotencyKey {IdempotencyKey}", idempotencyKey);
+          return Result<TransferResponse>.Ok(new TransferResponse(
+            existingTrx.Id, 
+            existingTrx.ReferenceNo, 
+            sender.WalletNumber, 
+            receiver.WalletNumber, 
+            existingTrx.Amount,
+            existingTrx.Status, 
+            senderBefore, 
+            sender.Balance, 
+            now));
+        }
+      }
 
       var trx = new Transaction
       {
@@ -88,9 +125,12 @@ public class TransferService(
       if (simulateFailure) throw new SimulatedFailureException();
 
       await dbTx.CommitAsync(ct);
+      _logger.LogInformation("Transfer {ReferenceNo} berhasil: SenderId {SenderId} -> WalletNumberId {WalletNumberId}", trx.ReferenceNo, trx.SenderWalletId, trx.ReceiverWalletId);
 
-      return new TransferResponse(trx.Id, trx.ReferenceNo, sender.WalletNumber, receiver.WalletNumber, trx.Amount,
+      var tfResponse = new TransferResponse(trx.Id, trx.ReferenceNo, sender.WalletNumber, receiver.WalletNumber, trx.Amount,
         trx.Status, senderBefore, sender.Balance, now);
+      
+      return Result<TransferResponse>.Ok(tfResponse);
     }
     catch (WalletException ex)
     {
@@ -114,11 +154,13 @@ public class TransferService(
     }
   }
 
-  private Task LogRejectedAsync(Wallet? sender, TransferRequest request, AuditOutcome outcome, string reason)
-    => audit.RecordIndependentAsync(new AuditEntry(
+  private Task LogRejectedAsync(Wallet? sender, TransferRequest request, AuditOutcome outcome, string reason){
+    _logger.LogWarning("Pengirim {Sender} ke Penerima {Receiver} Amount {Amount} - Alasan : {Reason}", sender!.WalletNumber, request.ReceiverWalletNumber, request.Amount, reason);
+    return audit.RecordIndependentAsync(new AuditEntry(
       AuditActions.TransferRejected, outcome, nameof(Wallet), request.SenderWalletId.ToString(),
       sender?.UserId, null,
       $"Transfer {CurrencyFormatter.Rupiah(request.Amount)} ke {Truncate(request.ReceiverWalletNumber, 30)} ditolak: {reason}"));
+  }
 
   private static string Truncate(string? s, int max) => s is null ? "-" : s.Length <= max ? s : s[..max];
 }

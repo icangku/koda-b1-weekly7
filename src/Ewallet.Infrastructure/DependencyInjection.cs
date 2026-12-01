@@ -1,4 +1,5 @@
 using Ewallet.Application.Interfaces;
+using Ewallet.Infrastructure.Caching;
 using Ewallet.Infrastructure.Identity;
 using Ewallet.Infrastructure.Persistance;
 using Ewallet.Infrastructure.Repositories;
@@ -45,6 +46,12 @@ public static class DependencyInjection
     .AddDefaultTokenProviders();
 
     services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+    services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = configuration.GetConnectionString("Redis") ?? "localhost:6379";
+        options.InstanceName = "Ewallet:";
+    });
+    services.AddScoped<ICacheService, RedisCacheService>();
     
     return services;
   }

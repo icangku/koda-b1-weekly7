@@ -12,6 +12,7 @@ public class TopUpRequest
   public DateTime CreatedAtUtc {get; set;}
   public DateTime? ExpiresAtUtc {get; set;}
   public DateTime? PaidAtUtc {get; set;}
+  public string? IdempotencyKey { get; set; }
 
   public Transaction Transaction {get; set; } = null!;
   public Wallet Wallet {get; set;} = null!;

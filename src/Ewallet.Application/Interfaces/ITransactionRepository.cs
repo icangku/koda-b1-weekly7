@@ -9,4 +9,5 @@ public interface ITransactionRepository
 {
   void Add(Transaction transaction);
   Task<PagedResponse<TransactionResponse>> GetHistoryAsync(long walletId, HistoryQuery query, CancellationToken ct = default);
+  Task<Transaction?> GetByIdempotencyKeyAsync(long senderWalletId, string idempotencyKey, CancellationToken ct = default);
 }
