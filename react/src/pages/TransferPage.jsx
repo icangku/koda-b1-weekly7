@@ -15,7 +15,8 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
   const [description, setDescription] = useState("");
 
   const [transferResult, setTransferResult] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -45,11 +46,13 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
       return;
     }
     setError("");
+    setIdempotencyKey((prev) => prev || crypto.randomUUID());
     setStep("confirm");
   };
 
   const handleExecuteTransfer = async () => {
-    setLoading(true);
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setError("");
     try {
       const res = await apiFetch("/api/transfers", {
@@ -60,15 +63,17 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
           amount: numericAmount,
           description: description.trim() || null,
           senderRowVersion: wallet.rowVersion || null,
+          idempotencyKey,
         }),
       });
 
+      setIdempotencyKey(null);
       setTransferResult(res);
       setStep("success");
     } catch (err) {
       setError(err.message || "Transfer gagal dilakukan.");
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -92,7 +97,10 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
         <TransactionStatusView
           mode="confirm"
           backLabel="Kembali ke transfer"
-          onBack={() => setStep("form")}
+          onBack={() => {
+            setIdempotencyKey(null);
+            setStep("form");
+          }}
           title="Konfirmasi transfer"
           subtitle="Periksa kembali detail sebelum mengirim."
           rows={[
@@ -104,7 +112,8 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
             label: "Sisa saldo setelah transfer",
             value: formatRupiah(remainingBalance),
           }}
-          primaryActionLabel={loading ? "Memproses..." : "Konfirmasi transfer"}
+          primaryActionLabel={isSubmitting ? "Memproses..." : "Konfirmasi transfer"}
+          primaryActionDisabled={isSubmitting}
           onPrimaryAction={handleExecuteTransfer}
         />
       </div>
@@ -163,7 +172,10 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
                   type="text"
                   required
                   value={receiverWalletNumber}
-                  onChange={(e) => setReceiverWalletNumber(e.target.value)}
+                  onChange={(e) => {
+                    setReceiverWalletNumber(e.target.value);
+                    setIdempotencyKey(null);
+                  }}
                   placeholder="Contoh: WALLET-12345678"
                   className="h-11 w-full rounded-lg border border-slate-200/90 bg-white px-3.5 text-sm text-slate-800 outline-none focus:border-[#0d5c52]"
                 />
@@ -183,7 +195,10 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
                   step="1000"
                   required
                   value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
+                  onChange={(e) => {
+                    setAmountInput(e.target.value);
+                    setIdempotencyKey(null);
+                  }}
                   placeholder="75000"
                   className="h-11 w-full rounded-lg border border-slate-200/90 bg-white px-3.5 text-sm text-slate-800 outline-none focus:border-[#0d5c52]"
                 />
@@ -200,7 +215,10 @@ export function TransferPage({ onGoToActivities, onGoToDashboard }) {
                   id="note"
                   type="text"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    setIdempotencyKey(null);
+                  }}
                   placeholder="Bayar makan siang, belanja, dll."
                   className="h-11 w-full rounded-lg border border-slate-200/90 bg-white px-3.5 text-sm text-slate-800 outline-none focus:border-[#0d5c52]"
                 />

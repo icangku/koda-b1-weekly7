@@ -66,13 +66,6 @@ public class TransferService(
       }
 
       var now = DateTime.UtcNow;
-      var senderBefore = sender.Balance;
-      var receiverBefore = receiver.Balance;
-      sender.Balance -= request.Amount;
-      receiver.Balance += request.Amount;
-      sender.UpdatedAtUtc = receiver.UpdatedAtUtc = now;
-
-
       var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
 
       if (idempotencyKey is not null)
@@ -82,17 +75,23 @@ public class TransferService(
         {
           _logger.LogInformation("Duplicate transfer request untuk IdempotencyKey {IdempotencyKey}", idempotencyKey);
           return Result<TransferResponse>.Ok(new TransferResponse(
-            existingTrx.Id, 
-            existingTrx.ReferenceNo, 
-            sender.WalletNumber, 
-            receiver.WalletNumber, 
+            existingTrx.Id,
+            existingTrx.ReferenceNo,
+            sender.WalletNumber,
+            receiver.WalletNumber,
             existingTrx.Amount,
-            existingTrx.Status, 
-            senderBefore, 
-            sender.Balance, 
-            now));
+            existingTrx.Status,
+            sender.Balance,
+            sender.Balance,
+            existingTrx.CompletedAtUtc ?? existingTrx.CreatedAtUtc));
         }
       }
+
+      var senderBefore = sender.Balance;
+      var receiverBefore = receiver.Balance;
+      sender.Balance -= request.Amount;
+      receiver.Balance += request.Amount;
+      sender.UpdatedAtUtc = receiver.UpdatedAtUtc = now;
 
       var trx = new Transaction
       {
@@ -103,6 +102,7 @@ public class TransferService(
         Amount = request.Amount,
         Status = TransactionStatus.Success,
         Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+        IdempotencyKey = idempotencyKey,
         CreatedAtUtc = now,
         CompletedAtUtc = now,
         Mutations =
@@ -155,7 +155,7 @@ public class TransferService(
   }
 
   private Task LogRejectedAsync(Wallet? sender, TransferRequest request, AuditOutcome outcome, string reason){
-    _logger.LogWarning("Pengirim {Sender} ke Penerima {Receiver} Amount {Amount} - Alasan : {Reason}", sender!.WalletNumber, request.ReceiverWalletNumber, request.Amount, reason);
+    _logger.LogWarning("Pengirim {Sender} ke Penerima {Receiver} Amount {Amount} - Alasan : {Reason}", sender?.WalletNumber ?? request.SenderWalletId.ToString(), request.ReceiverWalletNumber, request.Amount, reason);
     return audit.RecordIndependentAsync(new AuditEntry(
       AuditActions.TransferRejected, outcome, nameof(Wallet), request.SenderWalletId.ToString(),
       sender?.UserId, null,

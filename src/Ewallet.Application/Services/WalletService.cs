@@ -20,16 +20,21 @@ public class WalletService(IWalletRepository wallets, ITransactionRepository tra
     private static readonly string[] SortDirs = ["asc", "desc"];
 
     public async Task<WalletResponse> GetInfoAsync(long walletId, CancellationToken ct = default)
-        => await wallets.GetInfoAsync(walletId, ct) ?? throw new WalletNotFoundException();
+    {
+        await EnsureCanAccessWalletAsync(walletId, ct);
+        return await wallets.GetInfoAsync(walletId, ct) ?? throw new WalletNotFoundException();
+    }
 
     public async Task<PagedResponse<TransactionResponse>> GetTransactionsAsync(long walletId, HistoryQuery query, CancellationToken ct = default)
     {
+        await EnsureCanAccessWalletAsync(walletId, ct);
         await EnsureValidAsync(walletId, query, ct);
         return await transactions.GetHistoryAsync(walletId, query, ct);
     }
 
     public async Task<PagedResponse<MutationResponse>> GetMutationsAsync(long walletId, HistoryQuery query, CancellationToken ct = default)
     {
+        await EnsureCanAccessWalletAsync(walletId, ct);
         await EnsureValidAsync(walletId, query, ct);
         return await mutations.GetHistoryAsync(walletId, query, ct);
     }

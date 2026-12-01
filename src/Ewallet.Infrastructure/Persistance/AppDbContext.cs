@@ -23,6 +23,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<long
   protected override void OnModelCreating(ModelBuilder modelBuilder) {
     base.OnModelCreating(modelBuilder); 
     modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    if (!Database.IsSqlServer())
+    {
+      modelBuilder.Entity<Wallet>().Property(w => w.RowVersion).IsRequired(false);
+    }
   }
   protected override void ConfigureConventions(ModelConfigurationBuilder cb)
   {

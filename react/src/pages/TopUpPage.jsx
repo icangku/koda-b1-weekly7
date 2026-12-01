@@ -16,7 +16,8 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
 
   const [step, setStep] = useState("form"); // "form" | "confirm" | "success"
   const [createdTopUp, setCreatedTopUp] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -54,11 +55,13 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
       return;
     }
     setError("");
+    setIdempotencyKey((prev) => prev || crypto.randomUUID());
     setStep("confirm");
   };
 
   const handleSimulatePayment = async () => {
-    setLoading(true);
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     setError("");
     try {
       const topUpRes = await apiFetch("/api/topups", {
@@ -67,6 +70,7 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
           walletId: wallet.id,
           paymentMethodId: selectedMethodId,
           amount: numericAmount,
+          idempotencyKey,
         }),
       });
 
@@ -74,12 +78,13 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
         method: "POST",
       });
 
+      setIdempotencyKey(null);
       setCreatedTopUp(confirmedRes);
       setStep("success");
     } catch (err) {
       setError(err.message || "Gagal memproses top up.");
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -103,7 +108,10 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
         <TransactionStatusView
           mode={isQris ? "qris" : "confirm"}
           backLabel={isQris ? "Ubah metode pembayaran" : "Kembali ke isi saldo"}
-          onBack={() => setStep("form")}
+          onBack={() => {
+            setIdempotencyKey(null);
+            setStep("form");
+          }}
           title={isQris ? "Pembayaran QRIS" : "Konfirmasi isi saldo"}
           subtitle={
             isQris
@@ -121,12 +129,13 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
             value: formatRupiah(afterBalance),
           }}
           primaryActionLabel={
-            loading
+            isSubmitting
               ? "Memproses..."
               : isQris
               ? "Simulasikan pembayaran QRIS"
               : "Simulasikan pembayaran"
           }
+          primaryActionDisabled={isSubmitting}
           onPrimaryAction={handleSimulatePayment}
         />
       </div>
@@ -184,7 +193,10 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => setSelectedMethodId(m.id)}
+                        onClick={() => {
+                          setSelectedMethodId(m.id);
+                          setIdempotencyKey(null);
+                        }}
                         className={cn(
                           "rounded-xl border p-4 text-left transition-all",
                           isSelected
@@ -219,7 +231,10 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
                   step="1000"
                   required
                   value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
+                  onChange={(e) => {
+                    setAmountInput(e.target.value);
+                    setIdempotencyKey(null);
+                  }}
                   placeholder="250000"
                   className="h-11 w-full rounded-lg border border-slate-200/90 bg-white px-3.5 text-sm text-slate-800 outline-none focus:border-[#0d5c52]"
                 />
@@ -230,7 +245,10 @@ export function TopUpPage({ onGoToActivities, onGoToDashboard }) {
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setAmountInput(String(preset))}
+                    onClick={() => {
+                      setAmountInput(String(preset));
+                      setIdempotencyKey(null);
+                    }}
                     className="rounded-lg border border-slate-200/80 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     {formatRupiah(preset)}

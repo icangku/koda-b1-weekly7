@@ -68,13 +68,15 @@ public class TopUpService(
 
         if (idempotencyKey is not null)
         {
-					var existingTopUp = await topUps.GetByIdempotencyKeyAsync(wallet.Id, idempotencyKey, ct);
-					if (existingTopUp is not null)
-					{
-						_logger.LogInformation("Duplicate topup request untuk IdempotencyKey {IdempotencyKey}", idempotencyKey);
-						return Map(existingTopUp, existingTopUp.Transaction, existingTopUp.Wallet, existingTopUp.PaymentMethod.Code);
-					}
+            var existingTopUp = await topUps.GetByIdempotencyKeyAsync(wallet.Id, idempotencyKey, ct);
+            if (existingTopUp is not null)
+            {
+                _logger.LogInformation("Duplicate topup request untuk IdempotencyKey {IdempotencyKey}", idempotencyKey);
+                return Map(existingTopUp, existingTopUp.Transaction, existingTopUp.Wallet, existingTopUp.PaymentMethod.Code);
+            }
         }
+
+        topUp.IdempotencyKey = idempotencyKey;
 
         _logger.LogInformation("Memulai Top Up dengan Wallet {Wallet} melalui {PaymentMethod} sebesar {Amount} Ref: {Reference}", topUp.WalletId, topUp.PaymentMethod, topUp.Amount, topUp.ProviderReference);
         await using var dbTx = await uow.BeginTransactionAsync(ct);

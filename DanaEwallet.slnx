@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Ewallet.Tests/Ewallet.Tests.csproj" />
+    <Project Path="tests/Ewallet.IntegrationTests/Ewallet.IntegrationTests.csproj" />
   </Folder>
 </Solution>

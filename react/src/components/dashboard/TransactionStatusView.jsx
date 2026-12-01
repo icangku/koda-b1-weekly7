@@ -11,6 +11,7 @@ export function TransactionStatusView({
   rows = [],
   highlightRow,
   primaryActionLabel,
+  primaryActionDisabled = false,
   onPrimaryAction,
   secondaryActionLabel,
   onSecondaryAction,
@@ -161,8 +162,9 @@ export function TransactionStatusView({
                   {primaryActionLabel && (
                     <Button
                       type="button"
+                      disabled={primaryActionDisabled}
                       onClick={onPrimaryAction}
-                      className="mt-6 h-11 w-full rounded-lg bg-[#0d5c52] text-xs font-semibold text-white hover:bg-[#09473f]"
+                      className="mt-6 h-11 w-full rounded-lg bg-[#0d5c52] text-xs font-semibold text-white hover:bg-[#09473f] disabled:opacity-50"
                     >
                       {primaryActionLabel}
                     </Button>

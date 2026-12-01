@@ -1,3 +1,4 @@
+using Ewallet.Api.Extensions;
 using Ewallet.Application.Dtos.Transfers;
 using Ewallet.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -17,6 +18,6 @@ public class TransfersController(ITransferService service, IWebHostEnvironment e
             return BadRequest(new { status = 400, error = "simulateFailure hanya tersedia di Development/Testing." });
 
         var result = await service.TransferAsync(request, simulateFailure, ct);
-        return StatusCode(StatusCodes.Status201Created, result);
+        return result.ToActionResult(this, StatusCodes.Status201Created);
     }
 }

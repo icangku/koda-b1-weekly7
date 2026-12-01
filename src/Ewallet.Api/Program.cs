@@ -111,6 +111,13 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, ClaimPolicyProvider>();
 builder.Services.AddAuthorization();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHealthChecks()
+        .AddRedis(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379", name: "redis");
+}
+builder.Services.AddHttpClient("PaymentProvider")
+    .AddStandardResilienceHandler();
 
 var app = builder.Build();
 
@@ -120,7 +127,10 @@ if (app.Environment.IsDevelopment())
 }
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<RequestTimingMiddleware>();
-app.UseHttpsRedirection();
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 app.UseRouting();
 
@@ -128,6 +138,10 @@ app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseCors("Frontend");
 app.UseRateLimiter();
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+	Predicate = _ => false
+}).AllowAnonymous();
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
 	Predicate = _ => false
@@ -137,13 +151,6 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 	Predicate = check => check.Tags.Contains("ready")
 }).AllowAnonymous();
 
-builder.Services.AddHealthChecks()
-    .AddDbContextCheck<AppDbContext>("database")
-    .AddRedis(builder.Configuration.GetConnectionString("Redis") ?? "localhost:6379", name: "redis");
-
-builder.Services.AddHttpClient("PaymentProvider")
-    .AddStandardResilienceHandler();
-    
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -152,3 +159,5 @@ app.MapScalarApiReference();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program { }
