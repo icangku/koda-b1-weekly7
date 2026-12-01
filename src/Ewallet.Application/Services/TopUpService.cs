@@ -24,6 +24,7 @@ public class TopUpService(
     IAuditLogService audit,
     IUnitOfWork uow,
     ICurrentUser currentUser,
+    ICacheService cache,
     ILogger<TopUpService> logger) : ITopUpService
 {
     public static readonly TimeSpan PaymentWindow = TimeSpan.FromHours(24);
@@ -152,6 +153,7 @@ public class TopUpService(
 
         await uow.SaveChangesAsync(ct);
         await dbTx.CommitAsync(ct);
+        await cache.RemoveAsync($"wallet:info:{wallet.Id}", ct);
         _logger.LogInformation("Top up {referenceNo} sebesar {Amount} berhasil dibayar.", trx.ReferenceNo, CurrencyFormatter.Rupiah(trx.Amount));
 
         return Map(topUp, trx, wallet, topUp.PaymentMethod.Code);

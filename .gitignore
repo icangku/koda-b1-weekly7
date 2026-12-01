@@ -9,3 +9,8 @@ obj/
 .idea/
 TestResults/
 *.log
+
+# Environment & local secrets
+.env
+.env.api
+appsettings.Development.json

@@ -20,6 +20,7 @@ public class TopUpServiceTests
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<IDbTransaction> _dbTx = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
+    private readonly Mock<ICacheService> _cache = new();
     private readonly Mock<ILogger<TopUpService>> _logger = new();
     private readonly TopUpService _sut;
 
@@ -40,6 +41,7 @@ public class TopUpServiceTests
             _audit.Object,
             _uow.Object,
             _currentUser.Object,
+            _cache.Object,
             _logger.Object);
     }
 
@@ -156,6 +158,7 @@ public class TopUpServiceTests
             mu.BalanceBefore == 100_000m &&
             mu.BalanceAfter == 350_000m)), Times.Once);
         _dbTx.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _cache.Verify(c => c.RemoveAsync("wallet:info:1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

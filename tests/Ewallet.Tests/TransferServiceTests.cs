@@ -16,6 +16,7 @@ public class TransferServiceTests
     private readonly Mock<IAuditLogService> _audit = new();
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<IDbTransaction> _dbTx = new();
+    private readonly Mock<ICacheService> _cache = new();
     private readonly Mock<ILogger<TransferService>> _logger = new();
     private readonly TransferService _sut;
 
@@ -29,6 +30,7 @@ public class TransferServiceTests
             _transactions.Object,
             _audit.Object,
             _uow.Object,
+            _cache.Object,
             _logger.Object);
     }
 
@@ -74,6 +76,8 @@ public class TransferServiceTests
         Assert.Contains(addedTrx.Mutations, m => m.WalletId == 2 && m.Direction == MutationDirection.In && m.Amount == 150_000m);
         _uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _dbTx.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _cache.Verify(c => c.RemoveAsync("wallet:info:1", It.IsAny<CancellationToken>()), Times.Once);
+        _cache.Verify(c => c.RemoveAsync("wallet:info:2", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

@@ -14,15 +14,21 @@ public interface IWalletService
     Task<PagedResponse<MutationResponse>> GetMutationsAsync(long walletId, HistoryQuery query, CancellationToken ct = default);
 }
 
-public class WalletService(IWalletRepository wallets, ITransactionRepository transactions, IWalletMutationRepository mutations, ICurrentUser currentUser) : IWalletService
+public class WalletService(
+    IWalletRepository wallets,
+    ITransactionRepository transactions,
+    IWalletMutationRepository mutations,
+    ICurrentUser currentUser,
+    ICacheService cache) : IWalletService
 {
     private static readonly string[] SortFields = ["createdAt", "amount"];
     private static readonly string[] SortDirs = ["asc", "desc"];
+    private static string CacheKey(long walletId) => $"wallet:info:{walletId}";
 
     public async Task<WalletResponse> GetInfoAsync(long walletId, CancellationToken ct = default)
     {
         await EnsureCanAccessWalletAsync(walletId, ct);
-        return await wallets.GetInfoAsync(walletId, ct) ?? throw new WalletNotFoundException();
+        return await GetCachedInfoAsync(walletId, ct);
     }
 
     public async Task<PagedResponse<TransactionResponse>> GetTransactionsAsync(long walletId, HistoryQuery query, CancellationToken ct = default)
@@ -63,6 +69,17 @@ public class WalletService(IWalletRepository wallets, ITransactionRepository tra
     {
         var userId = currentUser.UserId ?? throw new UnauthorizedException();
         var wallet = await wallets.GetByUserIdAsync(userId, ct) ?? throw new WalletNotFoundException();
-        return await wallets.GetInfoAsync(wallet.Id, ct) ?? throw new WalletNotFoundException();
+        return await GetCachedInfoAsync(wallet.Id, ct);
+    }
+
+    private async Task<WalletResponse> GetCachedInfoAsync(long walletId, CancellationToken ct)
+    {
+        var key = CacheKey(walletId);
+        var cached = await cache.GetAsync<WalletResponse>(key, ct);
+        if (cached is not null) return cached;
+
+        var info = await wallets.GetInfoAsync(walletId, ct) ?? throw new WalletNotFoundException();
+        await cache.SetAsync(key, info, TimeSpan.FromMinutes(2), ct);
+        return info;
     }
 }

@@ -20,6 +20,7 @@ public class TransferService(
     ITransactionRepository transactions,
     IAuditLogService audit,
     IUnitOfWork uow,
+    ICacheService cache,
     ILogger<TransferService> logger) : ITransferService
 {
 
@@ -125,6 +126,8 @@ public class TransferService(
       if (simulateFailure) throw new SimulatedFailureException();
 
       await dbTx.CommitAsync(ct);
+      await cache.RemoveAsync($"wallet:info:{sender.Id}", ct);
+      await cache.RemoveAsync($"wallet:info:{receiver.Id}", ct);
       _logger.LogInformation("Transfer {ReferenceNo} berhasil: SenderId {SenderId} -> WalletNumberId {WalletNumberId}", trx.ReferenceNo, trx.SenderWalletId, trx.ReceiverWalletId);
 
       var tfResponse = new TransferResponse(trx.Id, trx.ReferenceNo, sender.WalletNumber, receiver.WalletNumber, trx.Amount,

@@ -14,8 +14,8 @@ public class UnitOfWork(AppDbContext db) : IUnitOfWork
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         try { return await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException ex) { throw new ConcurrencyConflictException(); }
-        catch (DbUpdateException ex)            { throw new DataConstraintException(); }
+        catch (DbUpdateConcurrencyException) { throw new ConcurrencyConflictException(); }
+        catch (DbUpdateException)            { throw new DataConstraintException(); }
     }
 
     public void DiscardPendingChanges() => db.ChangeTracker.Clear();

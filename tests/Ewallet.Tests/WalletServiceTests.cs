@@ -15,11 +15,12 @@ public class WalletServiceTests
     private readonly Mock<ITransactionRepository> _transactions = new();
     private readonly Mock<IWalletMutationRepository> _mutations = new();
     private readonly Mock<ICurrentUser> _currentUser = new();
+    private readonly Mock<ICacheService> _cache = new();
     private readonly WalletService _sut;
 
     public WalletServiceTests()
     {
-        _sut = new WalletService(_wallets.Object, _transactions.Object, _mutations.Object, _currentUser.Object);
+        _sut = new WalletService(_wallets.Object, _transactions.Object, _mutations.Object, _currentUser.Object, _cache.Object);
     }
 
     [Fact]
@@ -87,5 +88,21 @@ public class WalletServiceTests
         // Assert
         Assert.Equal(2, result.Id);
         Assert.Equal(250_000m, result.Balance);
+    }
+
+    [Fact]
+    public async Task GetInfoAsync_CacheHit_ReturnsCachedWalletWithoutCallingGetInfo()
+    {
+        // Arrange
+        _currentUser.SetupGet(c => c.IsAdmin).Returns(true);
+        var cached = new WalletResponse(1, "EW1000000010", 10, "budi", "Budi", 300_000m, WalletStatus.Active, "AAAA", DateTime.UtcNow, null);
+        _cache.Setup(c => c.GetAsync<WalletResponse>("wallet:info:1", It.IsAny<CancellationToken>())).ReturnsAsync(cached);
+
+        // Act
+        var result = await _sut.GetInfoAsync(1);
+
+        // Assert
+        Assert.Equal(300_000m, result.Balance);
+        _wallets.Verify(w => w.GetInfoAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
