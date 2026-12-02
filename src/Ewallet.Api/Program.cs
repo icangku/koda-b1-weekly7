@@ -125,8 +125,6 @@ if (app.Environment.IsDevelopment())
 {
 	await DbSeeder.SeedAsync(app.Services);
 }
-app.UseMiddleware<CorrelationIdMiddleware>();
-app.UseMiddleware<RequestTimingMiddleware>();
 if (!app.Environment.IsEnvironment("Testing"))
 {
     app.UseHttpsRedirection();
@@ -134,6 +132,8 @@ if (!app.Environment.IsEnvironment("Testing"))
 app.UseStaticFiles();
 app.UseRouting();
 
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<RequestTimingMiddleware>();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseCors("Frontend");
